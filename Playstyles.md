@@ -16,7 +16,7 @@ A Playstyle is one or more **lines**. Each line is either an unconditional prior
 
 - `{N}` at the start of a line locks that line to round `N`. Multiple `{N}` lines are allowed.
 - A line without `{N}` is an **infinite-rounds** line — used in any round that has no pinned line.
-- Multiple infinite-rounds lines can appear; they are tried in order.
+- Multiple infinite-rounds lines can appear. Each one is used for one round, in order, and then the list repeats (line 1, line 2, line 1, line 2, ...). `{N}` lines do not take part in this rotation: if rounds 1 and 2 are pinned, round 3 uses the first infinite line.
 
 Within a line, **moves are separated by `|`**. The bot evaluates them left to right and casts the first one whose condition passes (or the first whose move can find a candidate card if no condition is set).
 
@@ -48,7 +48,7 @@ Three forms of spell selection exist:
 | Form | Example | Meaning |
 |---|---|---|
 | `any<type>` | `any<damage>` | Pick any card in hand whose effects match the spell type(s). |
-| Named card (unquoted) | `Frost Giant` | Match by exact name (case-insensitive substring). |
+| Named card (unquoted) | `Frost Giant` | Match by exact name (case-insensitive substring). Multi-word names such as `Deer Knight` or `Ship of Fools` can be written without quotes. |
 | Quoted literal | `"Sharpened Blade - Amulet"` | Match by exact literal name (case-sensitive, with escapes). |
 
 You can combine multiple type filters with `&`:
@@ -168,6 +168,13 @@ The optional second argument to `gambit/clear/echo/swap` is the **minimum count*
 | `willcast` | Triggers the willcast slot (pet-card auto-casts). |
 | `draw` | Draw a card. |
 | `draw(N)` | Draw up to N cards (capped at hand size). |
+| `discard @ spell(<filter>)` | Discard a card from hand that matches the filter, e.g. `discard @ spell(any<prism>)`. Discarding is free and does not use up your turn. |
+
+`discard` reports success even when no matching card is in hand, so chain it with a real move using `&`:
+
+```
+discard @ spell(any<prism>) & any<damage> @ boss
+```
 
 ### Enchants
 
@@ -251,7 +258,24 @@ Two kinds of attributes are supported:
 - `health` — current health (use `%` for fraction of `max_health`)
 - `mana` — current mana (use `%` for fraction of `max_mana`)
 
+- `school` — the participant's school, compared against a school **name** (see below)
+
 (Any other awaitable attribute on `CombatMember` works — the parser doesn't whitelist them.)
+
+#### School conditions
+
+`school` is compared against a school name, so no school IDs are needed. Only `==` and `!=` are allowed, and `%` does not apply.
+
+```
+?(boss.school == death) any<prism> @ boss
+?(enemy(1).school != fire) any<damage> @ enemy(1)
+?(any(enemies).school == ice) any<aoe> @ enemies
+?(all(enemies).school != storm) any<ward> @ self
+```
+
+Valid names (case-insensitive, underscores optional): `fire`, `ice`, `storm`, `myth`, `life`, `death`, `balance`, `sun`, `moon`, `star`, `shadow`, `gardening`, `castle_magic`, `whirly_burly`, `fishing`, `cantrips`. An unknown name is reported as an error when the Playstyle is loaded.
+
+A condition on `boss` is false when the fight has no boss, including `boss.school != death`. Use `all(enemies)` or `enemy(N)` for fights that may not have a boss.
 
 **2. Hanging-effect counts** (pseudo-attributes) — automatically generated from the registry:
 
@@ -325,6 +349,35 @@ Set up 3 traps and an aura, then cast a damage spell that gambits both for bonus
 ```
 
 When the enemy has any beneficial charm, fire an echo spell (which mirrors that charm category to self) with a damage enchant. Otherwise plain hit.
+
+### Prism only against Death enemies
+
+```
+?(boss.school == death) any<prism> @ boss | any<damage> @ boss
+?(boss.school != death) discard @ spell(any<prism>) & any<damage> @ boss
+```
+
+If the boss is Death school, cast the prism on it. Otherwise discard the prism and attack in the same turn.
+
+### Fast farming with a Death prism, Berserk and big spells
+
+For fights with several enemies and no guaranteed boss:
+
+```
+{1} ?(boss.school == death) any<prism> @ boss
+| ?(enemy(0).school == death) any<prism> @ enemy(0)
+| ?(enemy(1).school == death) any<prism> @ enemy(1)
+| ?(enemy(2).school == death) any<prism> @ enemy(2)
+| ?(enemy(3).school == death) any<prism> @ enemy(3)
+| ?(all(enemies).school != death) discard @ spell(any<prism>) & any<blade & out_damage>[sharp] @ self
+| any<blade & out_damage>[sharp] @ self
+{2} any<blade & out_damage>[sharp] @ self | Berserk @ self
+Berserk @ self | Scarecrow @ enemies | Deer Knight @ enemies | Ship of Fools @ enemies
+```
+
+- Round 1: prism the first Death enemy. If no enemy is Death, discard the prism and cast a sharp blade instead.
+- Round 2: cast a sharp blade if one is in hand, otherwise Berserk.
+- Round 3 onward: the first castable spell from the last line, so Berserk, then Scarecrow (needs 7 pips), then Deer Knight, then Ship of Fools. Spells that are not in hand or not affordable are skipped.
 
 ### Round-pinned opener
 

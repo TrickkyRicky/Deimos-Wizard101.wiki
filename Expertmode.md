@@ -144,7 +144,8 @@ Expert mode supports all basic [bot commands](Bots) plus:
 
 | Command | Description |
 |---------|-------------|
-| `toggle_combat` | Toggles combat on/off |
+| `toggle_combat [on\|off]` | Turns auto combat on or off. With no argument it flips the current state |
+| `toggle_dialogue [on\|off]` | Turns auto dialogue on or off. With no argument it flips the current state |
 | `load_playstyle <file>` | Loads a playstyle from file |
 | `autopet` | Triggers auto pet |
 | `setdeck <name>` | Sets the active deck |
@@ -160,6 +161,15 @@ Expert mode supports all basic [bot commands](Bots) plus:
 | `restart_bot` | Restarts the bot from the beginning |
 | `move_cursor <x> <y>` | Moves mouse cursor to position |
 | `move_cursor_window <path>` | Moves mouse cursor to window element |
+
+`toggle_combat` and `toggle_dialogue` use the same state as the Combat and Dialogue hotkeys, so you can still turn them off from the hotkey while a script is running. `toggle_combat on` does nothing if combat is already enabled, so it is safe to put at the top of a script. These toggles apply to all clients, regardless of any player selector.
+
+```
+toggle_dialogue on
+toggle_combat on
+# ... farming logic ...
+toggle_combat off
+```
 
 ## Player Selectors
 
